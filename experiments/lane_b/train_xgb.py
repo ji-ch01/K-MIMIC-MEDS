@@ -1,10 +1,21 @@
 """
 Lane B — XGBoost training and evaluation for cross-cohort mortality prediction.
 
-Runs two evaluation scenarios:
+Runs three evaluation scenarios:
 
-  Within-dataset  : train on K-MIMIC train,   evaluate on K-MIMIC held_out
-  Cross-cohort    : train on MIMIC train,      evaluate on K-MIMIC held_out
+  Within-dataset            : train on K-MIMIC train (77 features),
+                               evaluate on K-MIMIC held_out
+  Within-dataset (73-ft)    : train on K-MIMIC train restricted to the
+                               73 features shared with MIMIC, evaluate on
+                               K-MIMIC held_out (same restriction)
+  Cross-cohort               : train on MIMIC train (73 shared features),
+                               evaluate on K-MIMIC held_out
+
+The 73-feature within-dataset run decomposes the kmimic_within (77ft) vs.
+mimic_to_kmimic gap into two components: kmimic_within -> kmimic_within_shared73
+is the AUROC lost purely from dropping 4 K-MIMIC-only features, and
+kmimic_within_shared73 -> mimic_to_kmimic is the AUROC lost from genuine
+cross-cohort transfer (distribution shift), holding the feature set fixed.
 
 Reports for each run:
   Primary   : AUROC, AUPRC
@@ -275,48 +286,67 @@ def main():
     )
     all_results.append(result_km)
 
-    # ---- Experiment 2: cross-cohort MIMIC → K-MIMIC ------------------------
-    if not args.skip_cross_cohort:
-        if args.mimic_features is None:
+    # ---- Experiments 2 & 3: feature-restricted within-K-MIMIC, then --------
+    # ---- cross-cohort MIMIC → K-MIMIC ---------------------------------------
+    if args.mimic_features is None:
+        if not args.skip_cross_cohort:
             log.warning("--mimic_features not provided; skipping cross-cohort run.")
+    else:
+        mimic_dir = Path(args.mimic_features)
+        log.info("Loading MIMIC features (train split)...")
+        m_train  = load_split(mimic_dir, "train")
+        m_tuning = load_split(mimic_dir, "tuning")
+
+        if m_train is None:
+            log.warning("MIMIC train features not found; skipping cross-cohort "
+                        "and feature-parity control.")
         else:
-            mimic_dir = Path(args.mimic_features)
-            log.info("Loading MIMIC features (train split)...")
-            m_train  = load_split(mimic_dir, "train")
-            m_tuning = load_split(mimic_dir, "tuning")
+            log.info(f"  MIMIC train={len(m_train):,}")
 
-            if m_train is None:
-                log.warning("MIMIC train features not found; skipping cross-cohort.")
-            else:
-                log.info(f"  MIMIC train={len(m_train):,}")
+            # Align feature columns (intersection) so a model trained on one
+            # cohort's shared features can be applied to K-MIMIC test features.
+            km_feat_cols = set(get_feature_cols(km_test)) | {"age", "sex_male"}
+            m_feat_cols  = set(get_feature_cols(m_train)) | {"age", "sex_male"}
+            shared_cols  = sorted(km_feat_cols & m_feat_cols)
+            log.info(f"  Shared feature columns: {len(shared_cols)} "
+                     f"(K-MIMIC has {len(km_feat_cols)}, MIMIC has {len(m_feat_cols)})")
 
-                # Align feature columns (intersection) so MIMIC model can be
-                # applied to K-MIMIC test features.
-                km_feat_cols = set(get_feature_cols(km_test)) | {"age", "sex_male"}
-                m_feat_cols  = set(get_feature_cols(m_train)) | {"age", "sex_male"}
-                shared_cols  = sorted(km_feat_cols & m_feat_cols)
-                log.info(f"  Shared feature columns: {len(shared_cols)} "
-                         f"(K-MIMIC has {len(km_feat_cols)}, MIMIC has {len(m_feat_cols)})")
+            def select_shared(df):
+                keep = ["subject_id", "prediction_time", "label", "split"] + \
+                       [c for c in shared_cols if c in df.columns]
+                df = df[keep].copy()
+                extra = [c for c in shared_cols if c not in df.columns]
+                for c in extra:
+                    df[c] = np.nan
+                return df
 
-                def align(df):
-                    extra = [c for c in shared_cols if c not in df.columns]
-                    for c in extra:
-                        df[c] = np.nan
-                    return df
+            km_train_shared  = select_shared(km_train)
+            km_tuning_shared = select_shared(km_tuning) if km_tuning is not None else None
+            km_test_shared   = select_shared(km_test)
 
-                m_train_aligned  = align(m_train[["subject_id", "prediction_time", "label", "split"] +
-                                                  [c for c in shared_cols if c in m_train.columns]])
-                km_test_aligned  = align(km_test[["subject_id", "prediction_time", "label", "split"] +
-                                                  [c for c in shared_cols if c in km_test.columns]])
-                m_tuning_aligned = align(m_tuning[["subject_id", "prediction_time", "label", "split"] +
-                                                   [c for c in shared_cols if c in m_tuning.columns]]) \
-                                   if m_tuning is not None else None
+            # ---- Experiment 2: within-K-MIMIC, restricted to the 73 features
+            # shared with MIMIC (feature-parity control — isolates the AUROC
+            # lost purely from dropping the 4 K-MIMIC-only features, as
+            # opposed to genuine cross-cohort transfer loss; see module docstring).
+            result_km_shared = run_experiment(
+                name="kmimic_within_shared73",
+                train_df=km_train_shared,
+                val_df=km_tuning_shared,
+                test_df=km_test_shared,
+                output_dir=output_dir,
+            )
+            all_results.append(result_km_shared)
+
+            # ---- Experiment 3: cross-cohort MIMIC → K-MIMIC ----------------
+            if not args.skip_cross_cohort:
+                m_train_aligned  = select_shared(m_train)
+                m_tuning_aligned = select_shared(m_tuning) if m_tuning is not None else None
 
                 result_cross = run_experiment(
                     name="mimic_to_kmimic",
                     train_df=m_train_aligned,
                     val_df=m_tuning_aligned,
-                    test_df=km_test_aligned,
+                    test_df=km_test_shared,
                     output_dir=output_dir,
                 )
                 all_results.append(result_cross)

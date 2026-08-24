@@ -90,6 +90,96 @@
     }
   },
   {
+    "name": "kmimic_within_shared73",
+    "overall": {
+      "auroc": 0.8204787234042552,
+      "auprc": 0.41444805194805195,
+      "brier": 0.14559920132160187,
+      "n": 102,
+      "n_pos": 8,
+      "prevalence": 0.0784313725490196,
+      "calib_slope": 1.396669841747915
+    },
+    "subgroups": {
+      "sex_male": {
+        "auroc": 0.7142857142857143,
+        "auprc": 0.11313813813813814,
+        "brier": 0.13812986016273499,
+        "n": 66,
+        "n_pos": 3,
+        "prevalence": 0.045454545454545456,
+        "calib_slope": 0.410494319006777
+      },
+      "sex_female": {
+        "auroc": 0.864516129032258,
+        "auprc": 0.6388235294117648,
+        "brier": 0.15929299592971802,
+        "n": 36,
+        "n_pos": 5,
+        "prevalence": 0.1388888888888889,
+        "calib_slope": 1.3378225110352684
+      },
+      "age_18-44": {
+        "auroc": 0.7333333333333334,
+        "auprc": 0.2,
+        "brier": 0.15383368730545044,
+        "n": 16,
+        "n_pos": 1,
+        "prevalence": 0.0625,
+        "calib_slope": 0.19222588542225394
+      },
+      "age_45-64": {
+        "auroc": 0.8846153846153846,
+        "auprc": 0.25,
+        "brier": 0.10207205265760422,
+        "n": 27,
+        "n_pos": 1,
+        "prevalence": 0.037037037037037035,
+        "calib_slope": 0.30054269557249835
+      },
+      "age_65-74": {
+        "auroc": 0.8846153846153846,
+        "auprc": 0.25,
+        "brier": 0.15664109587669373,
+        "n": 27,
+        "n_pos": 1,
+        "prevalence": 0.037037037037037035,
+        "calib_slope": 0.6225273363083469
+      },
+      "age_75+": {
+        "auroc": 0.7763157894736843,
+        "auprc": 0.5416666666666666,
+        "brier": 0.1628676950931549,
+        "n": 23,
+        "n_pos": 4,
+        "prevalence": 0.17391304347826086,
+        "calib_slope": 0.9395759202647981
+      }
+    },
+    "feature_importance_top20": {
+      "heart_rate_first": "0.073275454",
+      "spo2_first": "0.044312842",
+      "heart_rate_max": "0.043255992",
+      "heart_rate_mean": "0.03728335",
+      "respiratory_rate_mean": "0.0365423",
+      "respiratory_rate_max": "0.034389865",
+      "spo2_min": "0.030741323",
+      "wbc_first": "0.02920506",
+      "spo2_mean": "0.027828075",
+      "temperature_last": "0.026771486",
+      "temperature_mean": "0.025140738",
+      "respiratory_rate_first": "0.023606675",
+      "temperature_first": "0.022402361",
+      "hemoglobin_max": "0.021739058",
+      "total_input": "0.021492213",
+      "n_input_events": "0.021459114",
+      "systolic_bp_max": "0.020413073",
+      "hemoglobin_count": "0.019470034",
+      "age": "0.019461758",
+      "diastolic_bp_mean": "0.019052556"
+    }
+  },
+  {
     "name": "mimic_to_kmimic",
     "overall": {
       "auroc": 0.6742021276595744,

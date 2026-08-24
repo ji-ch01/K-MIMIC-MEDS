@@ -1,0 +1,37 @@
+{
+  "delta_auroc": {
+    "point": 0.1356,
+    "ci_lo": -0.1278,
+    "ci_hi": 0.3826
+  },
+  "delta_auprc": {
+    "point": 0.2179,
+    "ci_lo": -0.0615,
+    "ci_hi": 0.4908
+  },
+  "delta_feature_loss_auroc": {
+    "point": -0.0106,
+    "ci_lo": -0.0714,
+    "ci_hi": 0.0417
+  },
+  "delta_feature_loss_auprc": {
+    "point": 0.0901,
+    "ci_lo": -0.0164,
+    "ci_hi": 0.2818
+  },
+  "delta_transfer_auroc": {
+    "point": 0.1463,
+    "ci_lo": -0.1023,
+    "ci_hi": 0.391
+  },
+  "delta_transfer_auprc": {
+    "point": 0.1278,
+    "ci_lo": -0.0733,
+    "ci_hi": 0.3134
+  },
+  "n_bootstrap": 2000,
+  "seed": 42,
+  "n_patients": 102,
+  "n_positives": 8,
+  "note": "Paired percentile bootstrap: same patient resample applied to both models' predictions each iteration. delta_feature_loss = within(77ft) - within(73ft); delta_transfer = within(73ft) - transfer(73ft); the two sum to delta_auroc/delta_auprc."
+}

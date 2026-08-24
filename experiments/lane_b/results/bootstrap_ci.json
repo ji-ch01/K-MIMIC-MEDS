@@ -16,21 +16,38 @@
       "ci_hi": 0.1552
     }
   },
+  "XGBoost (K-MIMIC within, 73-ft)": {
+    "auroc": {
+      "point": 0.8205,
+      "ci_lo": 0.6837,
+      "ci_hi": 0.9384
+    },
+    "auprc": {
+      "point": 0.4144,
+      "ci_lo": 0.0971,
+      "ci_hi": 0.7333
+    },
+    "brier": {
+      "point": 0.1456,
+      "ci_lo": 0.1261,
+      "ci_hi": 0.1678
+    }
+  },
   "XGBoost (MIMIC-IV->K-MIMIC)": {
     "auroc": {
       "point": 0.6742,
-      "ci_lo": 0.4183,
-      "ci_hi": 0.9001
+      "ci_lo": 0.4158,
+      "ci_hi": 0.8941
     },
     "auprc": {
       "point": 0.2866,
-      "ci_lo": 0.0655,
-      "ci_hi": 0.6175
+      "ci_lo": 0.0668,
+      "ci_hi": 0.6043
     },
     "brier": {
       "point": 0.201,
-      "ci_lo": 0.1726,
-      "ci_hi": 0.2313
+      "ci_lo": 0.1719,
+      "ci_hi": 0.232
     }
   }
 }
