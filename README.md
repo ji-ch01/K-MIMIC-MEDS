@@ -19,7 +19,7 @@ This repository provides a **standalone ETL pipeline** (no MEDS-Extract CLI requ
 
 1. Cleans and transforms raw K-MIMIC `.xlsx` tables into intermediate Parquet files (`pre_meds.py`)
 2. Converts those Parquet files into a fully MEDS-compliant dataset (`meds_convert.py`)
-3. Validates the output with a Jupyter notebook (`validation.ipynb`) and a CLI script (`validate.py`)
+3. Validates the output with a Jupyter notebook (`validation.ipynb`), a CLI script (`validate.py`), and the official MEDS community tool (`meds_summary_stats`)
 4. Extracts binary task labels in MEDS-DEV format (`extract_labels.py`)
 
 The ETL code is packaged as a Python package (`kmimic_meds`) intended for publication on PyPI.
@@ -102,6 +102,7 @@ K-MIMIC-MEDS/
 ├── bootstrap.py                          # Bootstrap CI computation for benchmark metrics
 ├── validation.ipynb                      # Validation notebook (24/24 checks + 3 extended sections)
 ├── validate.py                           # CLI validation script (46/46 checks)
+├── meds_summary_stats.json               # Official MEDS fingerprint (extract_MEDS_summary_stats)
 ├── extract_labels.py                     # Label extraction — in-hospital mortality 24h (MEDS-DEV format)
 ├── LICENSE                                # MIT License
 ├── pyproject.toml
@@ -131,9 +132,10 @@ Assumes raw `.xlsx` files are already placed under `data/raw/` (see [Step 1](#st
 python src/kmimic_meds/etl/pre_meds.py --input_dir data/raw --output_dir data/intermediate
 python src/kmimic_meds/etl/meds_convert.py --intermediate_dir data/intermediate --output_dir data/output
 
-# Validation: 46/46 checks (CLI) + 78/78 tests (unit)
+# Validation: 46/46 checks (CLI) + 78/78 tests (unit) + official MEDS fingerprint
 python validate.py --output_dir data/output
 pytest tests/ -v
+extract_MEDS_summary_stats data/output -o meds_summary_stats.json  # separate venv — see Step 4
 
 # Label extraction: in-hospital mortality at 24h
 python extract_labels.py
@@ -267,6 +269,32 @@ pytest tests/ -v
 ```
 
 Expected result: **78/78 tests passed**.
+
+**Option D — Official MEDS tool** (community-standard fingerprint, for cross-ETL regression testing):
+
+```bash
+pip install meds_summary_stats
+extract_MEDS_summary_stats data/output -o meds_summary_stats.json
+```
+
+[`meds_summary_stats`](https://github.com/Medical-Event-Data-Standard/meds_summary_stats) is the
+MEDS community's own tool for turning a dataset into a small, privacy-safe, committable JSON
+fingerprint (counts, per-code moments, split sizes, a sha256 digest of the dataset bytes) that a
+CI job can diff across ETL versions with `compare_MEDS_summary_stats`. We run it here to produce
+that fingerprint for the released dataset — committed at [`meds_summary_stats.json`](meds_summary_stats.json)
+— and its headline counts (1,381,580 measurements, 1,328 subjects, 204 codes, 1,062/132/134 split
+sizes) match the ones reported by `validate.py` and in the [Results](#results) table above,
+cross-validating both.
+
+It does not replace `validate.py`: `meds_summary_stats` fingerprints schema/counts/digests for
+regression detection, it has no notion of K-MIMIC's clinical semantics, so the temporal-ordering
+checks (§8) and clinical-range checks (§9) in `validate.py` are still needed and are not something
+the official tool does. We didn't know this tool existed when the validation approach was first
+designed; the two are complementary and both are run.
+
+> **Note:** `meds_summary_stats` pins `meds~=0.4.0`, which conflicts with the `meds==0.3.3` pulled
+> in by `MEDS_transforms` (used by Lane A). Install it in a separate virtual environment rather
+> than the one used for Lane A/experiments.
 
 ### Step 5 — Extract task labels
 
@@ -505,6 +533,7 @@ Each row in the data files follows the MEDS schema:
 - [MEDS Documentation](https://medical-event-data-standard.github.io/)
 - [MEDS GitHub](https://github.com/Medical-Event-Data-Standard/meds)
 - [MEDS-Transforms](https://github.com/mmcdermott/MEDS_transforms)
+- [meds_summary_stats](https://github.com/Medical-Event-Data-Standard/meds_summary_stats)
 - [MIMIC-IV-MEDS reference ETL](https://github.com/Medical-Event-Data-Standard/MIMIC_IV_MEDS)
 - [KHDP SYN-ICU Dataset](https://khdp.net/database/data-search-detail/SYN-ICU)
 - [K-MIMIC Documentation](https://sites.google.com/view/k-mimic/modules)
