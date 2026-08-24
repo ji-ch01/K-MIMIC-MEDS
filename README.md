@@ -292,7 +292,30 @@ meds-torch-train \
 
 **Result:** The transformer, trained and evaluated within K-MIMIC, reaches **AUROC 0.568 / AUPRC 0.140** — below the XGBoost within-dataset result on the same held-out split, consistent with a small transformer learning a weaker signal from only 767 training patients. Checkpoint selection uses a tuning split with only 6 positive cases; across 5 seeds (identical data/code) held-out AUROC ranged **0.552–0.606**, ruling out a polarity/ordering bug but underlining that any single point estimate here is fragile (see [Known Limitations](#known-limitations)).
 
-A separate run trained and evaluated within MIMIC-IV (291k patients, GPU pod) reaches AUROC 0.725 / AUPRC 0.089 on its own held-out set — confirming the pipeline runs end-to-end at MIMIC-IV's scale — but this uses a different cohort/held-out set, so it is **not** directly comparable to the K-MIMIC number above and is not in the table below. Cross-cohort transfer with this architecture (the transformer analogue of the XGBoost transfer row) has not been run yet.
+A separate run trained and evaluated within MIMIC-IV (291k patients, GPU pod) reaches AUROC 0.725 / AUPRC 0.089 on its own held-out set — confirming the pipeline runs end-to-end at MIMIC-IV's scale — but this uses a different cohort/held-out set, so it is **not** directly comparable to the K-MIMIC number above and is not in the table below.
+
+**Cross-cohort transfer (shared vocabulary):** K-MIMIC's and MIMIC-IV's native code vocabularies are almost entirely disjoint (0% exact match, 5.4% via the expert crosswalk — see the vocabulary-mapping ablation below), so a transformer trained on one cohort's native codes has no meaningful embeddings for the other's. `experiments/lane_a/preprocess_shared_vocab.py` retensorizes both cohorts onto a fixed 11-token shared vocabulary (9 clinical concepts from `experiments/concepts.yaml` + sex/birth, same index order on both sides):
+
+```bash
+# Preprocess both cohorts onto the shared vocabulary
+python experiments/lane_a/preprocess_shared_vocab.py --cohort kmimic
+python experiments/lane_a/preprocess_shared_vocab.py --cohort mimic --max_train_subjects 35000
+
+# Train on MIMIC-IV-shared (GPU pod)
+meds-torch-train \
+  --config-dir experiments/lane_a/configs \
+  --config-name mimic_shared_train \
+  'hydra.searchpath=[pkg://meds_torch.configs]'
+
+# Zero-shot: evaluate that checkpoint on K-MIMIC-shared held-out, no further training
+python experiments/lane_a/run_zeroshot_eval.py \
+  --config-dir experiments/lane_a/configs \
+  --config-name mimic_to_kmimic_zeroshot \
+  'hydra.searchpath=[pkg://meds_torch.configs]' \
+  ckpt_path=<path to the mimic_shared_train checkpoint>
+```
+
+The MIMIC-IV-shared checkpoint (35k-patient train subsample) reaches mean AUROC 0.526 on MIMIC-IV's own held-out (3 seeds). Evaluated zero-shot on K-MIMIC-shared held-out with no further training, it does **not** transfer usefully: mean AUROC 0.318, **below chance**, and consistently so across all 3 seeds (0.242–0.376 — see table and [Known Limitations](#known-limitations)). This is markedly worse than XGBoost's cross-cohort transfer (AUROC 0.674) on the same task, indicating that harmonizing the vocabulary alone is not sufficient for this transformer setup to transfer across cohorts.
 
 ### Lane B — Cross-cohort transfer (XGBoost)
 
@@ -306,13 +329,17 @@ python bootstrap.py                            # compute 95% CIs
 
 ### Results
 
-| Model         | Train            | AUROC     | 95% CI        | AUPRC     | 95% CI        |
-| ------------- | ---------------- | --------- | ------------- | --------- | ------------- |
-| XGBoost       | K-MIMIC          | **0.810** | [0.631–0.960] | **0.505** | [0.116–0.826] |
-| XGBoost       | MIMIC-IV→K-MIMIC | 0.674     | [0.418–0.900] | 0.287     | [0.066–0.617] |
-| meds-torch    | K-MIMIC          | 0.568     | —             | 0.140     | —             |
+| Model                      | Train            | AUROC     | 95% CI          | AUPRC     | 95% CI        |
+| -------------------------- | ---------------- | --------- | --------------- | --------- | ------------- |
+| XGBoost                    | K-MIMIC          | **0.810** | [0.631–0.960]   | **0.505** | [0.116–0.826] |
+| XGBoost                    | MIMIC-IV→K-MIMIC | 0.674     | [0.418–0.900]   | 0.287     | [0.066–0.617] |
+| meds-torch                 | K-MIMIC          | 0.568     | —               | 0.140     | —             |
+| meds-torch (shared vocab)  | K-MIMIC          | 0.737     | —               | 0.166     | —             |
+| meds-torch (shared vocab)  | MIMIC-IV→K-MIMIC | 0.318     | [0.242–0.376]\* | 0.082     | —             |
 
 Bootstrap CIs (n=2000) on held-out set (102 patients, 8 positives). The 0.136 AUROC gap between within-dataset and transfer quantifies the vocabulary mismatch cost between MIMIC-IV item IDs and K-MIMIC EDI codes.
+
+\* Range across 3 training seeds (42, 1, 7), not a bootstrap CI — the other rows' CI columns are bootstrap intervals (n=2000); this one is seed variance on a 133-patient held-out set, shown because the point estimate lands below chance on every seed.
 
 **Vocabulary-mapping ablation:** quantifies how much of the 204-code K-MIMIC vocabulary the cross-cohort transfer benchmark actually covers.
 
@@ -428,6 +455,8 @@ Each row in the data files follows the MEDS schema:
 **Label sparsity in smaller splits:** The in-hospital mortality task has 6 positives in the tuning split and 8 in held_out. This is expected for a 1,328-patient synthetic cohort and should be considered when interpreting AUROC/AUPRC estimates on those splits. ICU mortality (2 positives total) was evaluated and rejected as too sparse for reliable benchmarking.
 
 **`chartdate` precision:** Procedure ICD timestamps are resolved to `23:59:59` on the recorded date. This is a convention to avoid temporal leakage — the exact time of the procedure within the day is not available in the source data.
+
+**Transformer cross-cohort transfer is below chance:** Even after retensorizing both cohorts onto the same fixed 11-concept vocabulary (`preprocess_shared_vocab.py`), zero-shot evaluation of a MIMIC-IV-shared checkpoint on K-MIMIC-shared held-out (133 patients) gives AUROC well below 0.5 (0.242–0.376 across 3 seeds, mean 0.318) — consistently below chance, not noise scattered around it, and well below the 0.674 XGBoost cross-cohort result on the same task. Candidate explanations not yet investigated: z-score normalization is fit independently per cohort on its own training split, so the same shared-vocabulary index carries a different literal normalized value across cohorts; MIMIC-IV-shared's train prevalence (2.8%) differs substantially from K-MIMIC's (8.5%); or the small transformer may be overfitting to cohort-specific artifacts despite the shared vocabulary.
 
 ---
 

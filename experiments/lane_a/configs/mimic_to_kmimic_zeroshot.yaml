@@ -1,0 +1,100 @@
+# @package _global_
+# meds-torch 0.0.8 config — zero-shot cross-cohort transfer eval (Lane A).
+# Loads the MIMIC-shared checkpoint (trained by mimic_shared_train.yaml on
+# MIMIC-IV, restricted to the 11-token shared vocabulary) and evaluates it,
+# with NO further training, on K-MIMIC-shared held_out
+# (data/kmimic_shared_tensors, produced by kmimic_shared_train.yaml's own
+# preprocessing step). This is the transformer analogue of Lane B's
+# mimic_to_kmimic XGBoost transfer number (AUROC 0.674).
+#
+# IMPORTANT — this is NOT `mimic_shared_train.yaml` with train/test flags
+# flipped. meds_torch.train's test branch (meds_torch/train.py) is:
+#     if cfg.get("test"):
+#         best_model_path = trainer.checkpoint_callback.best_model_path
+#         if best_model_path == "":
+#             best_model_path = None   # <- silently falls back to a FRESH,
+#         trainer.test(..., ckpt_path=best_model_path)   #    UNTRAINED model
+# `cfg.ckpt_path` in train.yaml is wired ONLY into `trainer.fit(ckpt_path=...)`
+# (resume-training semantics) and is never read on the test path. A
+# `train:false test:true ckpt_path:...` config built on train.yaml would
+# therefore run test() against randomly-initialized weights and silently
+# report a near-chance AUROC as if it were the real transfer number.
+# The correct entrypoint is the separate `meds-torch-eval` CLI / eval.yaml,
+# whose evaluate() does `model.load_state_dict(torch.load(cfg.ckpt_path)[...])`
+# before trainer.test() — see meds_torch/eval.py. This config follows eval.yaml.
+#
+# Model architecture below MUST exactly match mimic_shared_train.yaml's
+# (token_dim/nheads/dropout) since we're doing a raw state_dict load, not a
+# from-scratch instantiation — a mismatch raises a state_dict size-mismatch
+# RuntimeError rather than silently succeeding.
+#
+# Also run via the run_zeroshot_eval.py wrapper, not meds-torch-eval
+# directly: PyTorch >=2.6's weights_only=True default breaks eval.py's bare
+# `torch.load(cfg.ckpt_path, map_location="cpu")` call the same way it broke
+# Lightning's own checkpoint loading for the within-dataset runs (see
+# preprocess_shared_vocab.py-adjacent notes) — but through a different code
+# path (eval.py's torch.load is not routed through Lightning's cloud_io, so
+# patching cloud_io.py does not fix this one).
+#
+# Run from the repo root, once the MIMIC-shared checkpoint path is known:
+#   python experiments/lane_a/run_zeroshot_eval.py \
+#     --config-dir experiments/lane_a/configs \
+#     --config-name mimic_to_kmimic_zeroshot \
+#     'hydra.searchpath=[pkg://meds_torch.configs]' \
+#     ckpt_path=experiments/lane_a/results/mimic_shared/<timestamp>/checkpoints/epoch_XXX.ckpt
+#
+# Cheap to run: held_out here is K-MIMIC's (~100 patients), CPU is plenty —
+# no GPU pod needed for this step once the checkpoint file is local.
+
+defaults:
+  - data: pytorch_dataset
+  - model: supervised
+  - logger: null
+  - trainer: default
+  - paths: default
+  - extras: default
+  - hydra: default
+  - _self_      # LAST — so values below override all loaded defaults
+
+name: "eval"
+task_name: mimic_to_kmimic_zeroshot_mortality_in_hospital_24h
+tags: ["lane_a", "mimic_to_kmimic", "shared_vocab", "zeroshot", "supervised"]
+
+extras:
+  enforce_tags: false
+  print_config: true
+
+# passing checkpoint path is necessary for evaluation — no default on purpose,
+# always pass the real timestamped path explicitly on the CLI (see header).
+ckpt_path: ???
+
+# ---- Paths ------------------------------------------------------------------
+paths:
+  data_dir: data/kmimic_shared_tensors   # eval target: K-MIMIC-shared held_out
+  meds_cohort_dir: data/output
+  output_dir: experiments/lane_a/results/mimic_to_kmimic_zeroshot
+
+# ---- Data -------------------------------------------------------------------
+data:
+  task_root_dir: data/labels
+  task_name: inhospital_mortality_24h
+  max_seq_len: 256
+  dataloader:
+    batch_size: 32
+    num_workers: 0
+
+# ---- Model --------------------------------------------------------------
+# Must match mimic_shared_train.yaml exactly (same checkpoint's state_dict).
+model:
+  token_dim: 64
+  backbone:
+    nheads: 4
+    dropout: 0.1
+    model:
+      attn_layers:
+        attn_flash: false   # CPU eval — flash attention requires CUDA
+
+# ---- Trainer ----------------------------------------------------------------
+trainer:
+  accelerator: cpu
+  devices: 1

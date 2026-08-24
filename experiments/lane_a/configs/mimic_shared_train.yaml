@@ -1,0 +1,79 @@
+# @package _global_
+# meds-torch 0.0.8 training config — MIMIC-IV on the SHARED cross-cohort
+# vocabulary (9 concepts + sex/birth, same fixed index order as
+# kmimic_shared_train.yaml). This checkpoint is the one loaded for the
+# zero-shot cross-cohort eval on K-MIMIC-shared held_out.
+# Preprocess first with:
+#   python experiments/lane_a/preprocess_shared_vocab.py --cohort mimic \
+#       --max_train_subjects 35000
+#
+# Run from the repo root:
+#   meds-torch-train \
+#     --config-dir experiments/lane_a/configs \
+#     --config-name mimic_shared_train \
+#     'hydra.searchpath=[pkg://meds_torch.configs]'
+
+defaults:
+  - data: pytorch_dataset
+  - model: supervised
+  - callbacks: default
+  - logger: null
+  - trainer: default
+  - paths: default
+  - extras: default
+  - hydra: default
+  - experiment: null
+  - hparams_search: null
+  - optional local: default
+  - debug: null
+  - _self_      # LAST — so values below override all loaded defaults
+
+seed: 42
+name: "train"
+train: true      # run trainer.fit()
+test: true       # run trainer.test() on MIMIC-IV's own held_out (shared_within reference)
+task_name: mimic_shared_mortality_in_hospital_24h
+tags: ["lane_a", "mimic", "shared_vocab", "supervised"]
+
+extras:
+  enforce_tags: false
+  print_config: true
+
+# ---- Paths ------------------------------------------------------------------
+paths:
+  data_dir: data/mimic_shared_tensors
+  meds_cohort_dir: data/MEDS_cohort
+  output_dir: experiments/lane_a/results/mimic_shared
+
+# ---- Data -------------------------------------------------------------------
+data:
+  task_root_dir: data/MEDS_cohort/tasks
+  task_name: mortality/in_hospital/first_24h
+  max_seq_len: 256                # restricted vocab -> ~170 events/subject on average, well under 256
+  dataloader:
+    batch_size: 64
+    num_workers: 8
+
+# ---- Model ------------------------------------------------------------------
+# Same architecture family as kmimic_shared_train.yaml for a fair comparison
+# (only the accelerator/precision/batch size differ, matching the original
+# mimic_train.yaml's within-dataset scale-up conventions).
+model:
+  token_dim: 64
+  backbone:
+    nheads: 4
+    dropout: 0.1
+    model:
+      attn_layers:
+        attn_flash: false   # flip to true only after confirming flash-attn is installed on the pod
+
+# ---- Trainer ----------------------------------------------------------------
+trainer:
+  max_epochs: 20
+  accelerator: gpu
+  devices: 1
+  precision: 16-mixed
+  gradient_clip_val: 1.0
+  check_val_every_n_epoch: 1
+  log_every_n_steps: 50
+  deterministic: false
