@@ -3,6 +3,7 @@
 ETL pipeline to convert the **Synthetic K-MIMIC (SYN-ICU)** Korean ICU dataset into the **MEDS** (Medical Event Data Standard) format, with a transportable in-hospital mortality benchmark.
 
 > **Paper:** *Synthetic K-MIMIC in MEDS: Validation and a Transportable Mortality Benchmark* — submitted to the SD4H Workshop @ ICML 2026.
+> **Correspondence:** Hyeonhoon Lee — hhoon@snu.ac.kr
 
 This project was developed as part of an internship at **[VitalLab](https://sites.google.com/vitaldb.net/vitallab-snucmsnuh/home)** — Department of Anesthesiology and Pain Medicine, Seoul National University College of Medicine / Seoul National University Hospital (SNUCM/SNUH) — under the supervision of Professor Hyung-Chul Lee, Professor Hyeonhoon Lee and Professor Jaegyun Jung.
 
