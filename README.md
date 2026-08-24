@@ -56,25 +56,36 @@ K-MIMIC-MEDS/
 ├── experiments/
 │   ├── lane_a/
 │   │   ├── preprocess_kmimic.py          # Standalone preprocessing pipeline → NRT tensors
+│   │   ├── preprocess_shared_vocab.py    # Same, onto the fixed 11-token cross-cohort vocabulary
+│   │   ├── run_zeroshot_eval.py          # meds-torch-eval driver — zero-shot cross-cohort test
 │   │   ├── configs/
-│   │   │   ├── kmimic_train.yaml         # meds-torch training config (K-MIMIC)
-│   │   │   └── mimic_train.yaml          # meds-torch training config (MIMIC-IV)
-│   │   ├── run_lane_a.sh                 # End-to-end Lane A script
+│   │   │   ├── kmimic_train.yaml         # meds-torch training config (K-MIMIC, full vocab)
+│   │   │   ├── mimic_train.yaml          # meds-torch training config (MIMIC-IV, full vocab)
+│   │   │   ├── kmimic_shared_train.yaml  # meds-torch training config (K-MIMIC, shared vocab)
+│   │   │   ├── mimic_shared_train.yaml   # meds-torch training config (MIMIC-IV, shared vocab)
+│   │   │   └── mimic_to_kmimic_zeroshot.yaml  # Zero-shot eval config (MIMIC-shared ckpt → K-MIMIC)
+│   │   ├── run_lane_a.sh                 # End-to-end Lane A script (full-vocab runs only)
 │   │   └── results/                      # Training results (not versioned)
 │   │       └── mimic/                    # MIMIC-IV run — checkpoints, hydra config, logs
 │   ├── lane_b/
 │   │   ├── feature_extract.py            # 24h feature extraction (77 K-MIMIC / 76 MIMIC-IV features)
 │   │   ├── train_xgb.py                  # XGBoost training — within and cross-cohort
+│   │   ├── baselines.py                  # Logistic regression baseline (linearity sanity check)
+│   │   ├── calibration_plots.py          # ECE/MCE calibration diagnostics + reliability plots
 │   │   ├── vocab_mapping_ablation.py     # Vocabulary-mapping coverage ablation (3 strategies)
 │   │   ├── features/
 │   │   │   ├── kmimic/                   # K-MIMIC feature matrices (versioned)
 │   │   │   └── mimic/                    # MIMIC-IV feature matrices (not versioned — DUA)
 │   │   ├── results/
-│   │   │   ├── metrics.json              # AUROC / AUPRC / Brier point estimates
+│   │   │   ├── metrics.json              # AUROC / AUPRC / Brier point estimates (XGBoost)
 │   │   │   ├── bootstrap_ci.json         # 95% bootstrap CIs (n=2000)
+│   │   │   ├── metrics_lr.json           # AUROC / AUPRC / Brier (logistic regression baseline)
+│   │   │   ├── calibration_metrics.json  # ECE / MCE per model
+│   │   │   ├── calibration_plots.png     # Reliability diagrams
 │   │   │   ├── vocab_mapping_ablation.json
 │   │   │   ├── predictions_kmimic_within.parquet
-│   │   │   └── predictions_mimic_to_kmimic.parquet
+│   │   │   ├── predictions_mimic_to_kmimic.parquet
+│   │   │   └── predictions_lr_kmimic_within.parquet
 │   │   └── run_lane_b.sh                 # End-to-end Lane B script
 │   └── concepts.yaml                     # Shared feature concept definitions
 ├── src/
@@ -107,7 +118,7 @@ cd K-MIMIC-MEDS
 pip install -e ".[dev,experiments]"
 ```
 
-`pandas`, `pyarrow`, `openpyxl`, and `pyyaml` (ETL core), `pytest`/`ruff` (`dev`), and `xgboost`/`scikit-learn` (`experiments`, needed for Lane B) are all installed by the command above. Lane A additionally requires `meds-torch` and `MEDS-transforms`, installed separately (see [Lane A](#lane-a--meds-native-meds-torch)) since they are not published as installable extras of this package.
+`pandas`, `pyarrow`, `openpyxl`, and `pyyaml` (ETL core), `pytest`/`ruff` (`dev`), and `xgboost`/`scikit-learn`/`matplotlib` (`experiments`, needed for Lane B) are all installed by the command above. Lane A additionally requires `meds-torch` and `MEDS-transforms`, installed separately (see [Lane A](#lane-a--meds-native-meds-torch)) since they are not published as installable extras of this package.
 
 ---
 
@@ -131,16 +142,32 @@ python extract_labels.py
 python experiments/lane_b/feature_extract.py
 python experiments/lane_b/train_xgb.py
 python bootstrap.py
+python experiments/lane_b/baselines.py          # logistic regression sanity-check baseline
+python experiments/lane_b/calibration_plots.py  # ECE/MCE + reliability plots
 
 # Lane A — MEDS-native Transformer (meds-torch, requires: pip install meds-torch MEDS-transforms)
+# Full-vocabulary within-dataset runs (K-MIMIC on CPU, MIMIC-IV needs a GPU — see Lane A below)
 python experiments/lane_a/preprocess_kmimic.py
 meds-torch-train \
   --config-dir experiments/lane_a/configs \
   --config-name kmimic_train \
   'hydra.searchpath=[pkg://meds_torch.configs]'
+
+# Shared-vocabulary cross-cohort transfer (transformer analogue of the XGBoost transfer row)
+python experiments/lane_a/preprocess_shared_vocab.py --cohort kmimic
+python experiments/lane_a/preprocess_shared_vocab.py --cohort mimic --max_train_subjects 35000
+meds-torch-train \
+  --config-dir experiments/lane_a/configs \
+  --config-name mimic_shared_train \
+  'hydra.searchpath=[pkg://meds_torch.configs]'
+python experiments/lane_a/run_zeroshot_eval.py \
+  --config-dir experiments/lane_a/configs \
+  --config-name mimic_to_kmimic_zeroshot \
+  'hydra.searchpath=[pkg://meds_torch.configs]' \
+  ckpt_path=<path to the mimic_shared_train checkpoint>
 ```
 
-Expected outputs: `data/output/` (MEDS dataset), `data/labels/inhospital_mortality_24h/` (labels), `experiments/lane_b/results/metrics.json` and `bootstrap_ci.json` (benchmark numbers reported in the [Results](#results) table below).
+Expected outputs: `data/output/` (MEDS dataset), `data/labels/inhospital_mortality_24h/` (labels), `experiments/lane_b/results/metrics.json`, `bootstrap_ci.json`, `metrics_lr.json`, and `calibration_metrics.json` (benchmark numbers reported in the [Results](#results) table below).
 
 ---
 
@@ -328,12 +355,22 @@ python experiments/lane_b/train_xgb.py         # train and evaluate
 python bootstrap.py                            # compute 95% CIs
 ```
 
+**Baselines and calibration:** a regularised logistic regression on the same within-dataset features acts as a linearity sanity-check against XGBoost, and binned ECE/MCE quantify calibration alongside Brier score.
+
+```bash
+python experiments/lane_b/baselines.py          # logistic regression, within-dataset
+python experiments/lane_b/calibration_plots.py  # ECE/MCE + reliability diagrams
+```
+
+The LR baseline reaches AUROC 0.871 / AUPRC 0.455 (Brier 0.147) — nominally above XGBoost on AUROC but within XGBoost's own bootstrap interval, and behind it on AUPRC, so read as competitive rather than better. ECE ranges 0.26–0.34 and MCE 0.53–0.82 across the within-dataset, transfer, and LR models; with only 102 held-out patients and 8 deaths, a binned calibration estimate is dominated by sampling noise, so these are reported without a good/poor verdict (see [Known Limitations](#known-limitations)).
+
 ### Results
 
 | Model                      | Train            | AUROC     | 95% CI          | AUPRC     | 95% CI        |
 | -------------------------- | ---------------- | --------- | --------------- | --------- | ------------- |
 | XGBoost                    | K-MIMIC          | **0.810** | [0.631–0.960]   | **0.505** | [0.116–0.826] |
 | XGBoost                    | MIMIC-IV→K-MIMIC | 0.674     | [0.418–0.900]   | 0.287     | [0.066–0.617] |
+| Logistic regression        | K-MIMIC          | 0.871     | —               | 0.455     | —             |
 | meds-torch                 | K-MIMIC          | 0.568     | —               | 0.140     | —             |
 | meds-torch (shared vocab)  | K-MIMIC          | 0.737     | —               | 0.166     | —             |
 | meds-torch (shared vocab)  | MIMIC-IV→K-MIMIC | 0.318     | [0.242–0.376]\* | 0.082     | —             |
@@ -456,6 +493,8 @@ Each row in the data files follows the MEDS schema:
 **Label sparsity in smaller splits:** The in-hospital mortality task has 6 positives in the tuning split and 8 in held_out. This is expected for a 1,328-patient synthetic cohort and should be considered when interpreting AUROC/AUPRC estimates on those splits. ICU mortality (2 positives total) was evaluated and rejected as too sparse for reliable benchmarking.
 
 **`chartdate` precision:** Procedure ICD timestamps are resolved to `23:59:59` on the recorded date. This is a convention to avoid temporal leakage — the exact time of the procedure within the day is not available in the source data.
+
+**Calibration is not reliably estimable at this sample size:** Beyond Brier score, `calibration_plots.py` also computes binned expected and maximum calibration error (ECE/MCE) for the within-dataset, transfer, and LR models: ECE ranges 0.26–0.34 and MCE 0.53–0.82 on the 102-patient, 8-death held-out set. With this few positives, a binned calibration estimate is dominated by sampling noise — the same small-*n* caveat that applies to Brier and to the withheld subgroup AUROC values — so these numbers are reported without a good/poor verdict; a reliable calibration assessment would need a substantially larger held-out cohort.
 
 **Transformer cross-cohort transfer is below chance:** Even after retensorizing both cohorts onto the same fixed 11-concept vocabulary (`preprocess_shared_vocab.py`), zero-shot evaluation of a MIMIC-IV-shared checkpoint on K-MIMIC-shared held-out (133 patients) gives AUROC well below 0.5 (0.242–0.376 across 3 seeds, mean 0.318) — consistently below chance, not noise scattered around it, and well below the 0.674 XGBoost cross-cohort result on the same task. Candidate explanations not yet investigated: z-score normalization is fit independently per cohort on its own training split, so the same shared-vocabulary index carries a different literal normalized value across cohorts; MIMIC-IV-shared's train prevalence (2.8%) differs substantially from K-MIMIC's (8.5%); or the small transformer may be overfitting to cohort-specific artifacts despite the shared vocabulary.
 
