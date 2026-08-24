@@ -67,12 +67,5 @@ Thumbs.db
 # Keep the small Lane B benchmark artifacts that belong in version control.
 !experiments/lane_b/results/*.parquet
 !experiments/lane_b/results/*.json
+!experiments/lane_b/results/*.png
 !experiments/lane_b/features/kmimic/*.parquet
-
-# Local Lane B scratch analyses
-/experiments/lane_b/baselines.py
-/experiments/lane_b/calibration_plots.py
-/experiments/lane_b/results/calibration_metrics.json
-/experiments/lane_b/results/calibration_plots.png
-/experiments/lane_b/results/metrics_lr.json
-/experiments/lane_b/results/predictions_lr_kmimic_within.parquet

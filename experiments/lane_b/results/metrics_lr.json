@@ -1,0 +1,26 @@
+[
+  {
+    "name": "lr_kmimic_within",
+    "overall": {
+      "auroc": 0.8710106382978723,
+      "auprc": 0.4547114802549585,
+      "brier": 0.14739293572140832,
+      "n": 102,
+      "n_pos": 8,
+      "prevalence": 0.0784313725490196,
+      "calib_slope": 0.8285079188621165
+    },
+    "coef_top10": {
+      "n_chartevent": 1.0673197094645264,
+      "respiratory_rate_first": 1.056714215269552,
+      "diastolic_bp_first": 0.692175635177569,
+      "heart_rate_max": 0.6438271553587194,
+      "heart_rate_first": 0.6055206733942575,
+      "heart_rate_mean": 0.5603016369831954,
+      "respiratory_rate_min": 0.5364041593585867,
+      "diastolic_bp_last": 0.5154695461357728,
+      "diastolic_bp_max": 0.49348035838046284,
+      "respiratory_rate_last": 0.4549828867602373
+    }
+  }
+]

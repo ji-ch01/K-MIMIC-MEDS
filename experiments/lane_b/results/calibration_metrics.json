@@ -1,0 +1,23 @@
+[
+  {
+    "file": "predictions_kmimic_within",
+    "n": 102,
+    "n_pos": 8,
+    "ece": 0.2605,
+    "mce": 0.5277
+  },
+  {
+    "file": "predictions_lr_kmimic_within",
+    "n": 102,
+    "n_pos": 8,
+    "ece": 0.24,
+    "mce": 0.817
+  },
+  {
+    "file": "predictions_mimic_to_kmimic",
+    "n": 102,
+    "n_pos": 8,
+    "ece": 0.3428,
+    "mce": 0.7456
+  }
+]
