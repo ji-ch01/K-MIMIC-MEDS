@@ -33,7 +33,7 @@ The ETL code is packaged as a Python package (`kmimic_meds`) intended for public
 | Source                                                                              | Description                                           |
 | ----------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | [Synthetic K-MIMIC (SYN-ICU)](https://khdp.net/database/data-search-detail/SYN-ICU) | Synthetic Korean ICU dataset published by KHDP        |
-| [MIMIC-IV-MEDS](https://physionet.org/content/mimic-iv-demo-meds/0.0.1/)            | Reference MEDS conversion of MIMIC-IV (used as model) |
+| [MIMIC-IV-MEDS](https://github.com/Medical-Event-Data-Standard/MIMIC_IV_MEDS)       | Reference MEDS conversion of MIMIC-IV (used as model) |
 
 > Raw K-MIMIC data is **not included** in this repository. Download it from the KHDP portal and place the `.xlsx` files under `data/raw/`.
 
